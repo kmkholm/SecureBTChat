@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="brand_primary">#5BD6BD</color>
+    <color name="bubble_out">#1F473C</color>
+    <color name="bubble_in">#2A2F36</color>
+    <color name="bubble_system">#453D2A</color>
+</resources>

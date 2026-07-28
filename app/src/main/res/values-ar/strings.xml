@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">محادثة آمنة</string>
+    <string name="chat_title">محادثة مشفّرة</string>
+
+    <string name="status_init">جارٍ البدء…</string>
+    <string name="status_ready">جاهز. أنشئ غرفة أو اختر جهازاً للاتصال.</string>
+    <string name="status_scanning">جارٍ البحث عن الأجهزة القريبة…</string>
+    <string name="status_connecting">جارٍ الاتصال…</string>
+    <string name="no_bluetooth">هذا الجهاز لا يدعم البلوتوث.</string>
+    <string name="need_permissions">أذونات البلوتوث مطلوبة لكي يعمل التطبيق.</string>
+
+    <string name="btn_host">إنشاء غرفة</string>
+    <string name="btn_scan">بحث</string>
+    <string name="btn_send">إرسال</string>
+    <string name="btn_safety">رمز الأمان</string>
+    <string name="devices_header">الأجهزة</string>
+    <string name="unknown_device">جهاز غير معروف</string>
+    <string name="empty_devices">لا توجد أجهزة بعد. اضغط "بحث" للبحث.</string>
+    <string name="message_hint">اكتب رسالة…</string>
+
+    <string name="attach">إرفاق</string>
+    <string name="attach_image">صورة</string>
+    <string name="attach_file">ملف</string>
+    <string name="attach_failed">تعذّر قراءة الملف المحدد.</string>
+    <string name="file_too_big">الملف كبير جداً (الحد الأقصى 10 ميجابايت).</string>
+    <string name="open_failed">لا يوجد تطبيق يمكنه فتح هذا الملف.</string>
+
+    <string name="sys_hosting">تم إنشاء الغرفة. في انتظار انضمام الأجهزة…</string>
+    <string name="sys_host_stopped">تم إيقاف الاستضافة.</string>
+    <string name="sys_connecting">جارٍ الاتصال بـ %1$s…</string>
+    <string name="sys_connect_failed">تعذّر الاتصال بـ %1$s. تأكد أنه أنشأ غرفة وأن الجهازين مقترنان.</string>
+    <string name="sys_secure_with">تم إنشاء جلسة مشفّرة مع %1$s — رمز الأمان: %2$s</string>
+    <string name="sys_disconnected">انقطع الاتصال بـ %1$s.</string>
+    <string name="sys_security_error">خطأ أمني: %1$s</string>
+
+    <plurals name="connected_peers">
+        <item quantity="zero">لا توجد أجهزة متصلة</item>
+        <item quantity="one">جهاز واحد متصل</item>
+        <item quantity="two">جهازان متصلان</item>
+        <item quantity="few">%d أجهزة متصلة</item>
+        <item quantity="many">%d جهازاً متصلاً</item>
+        <item quantity="other">%d جهاز متصل</item>
+    </plurals>
+
+    <string name="safety_title">رموز الأمان</string>
+    <string name="safety_explain">قارن هذا الرمز مع الجهاز الآخر. إذا ظهر نفس الرمز على الشاشتين فالاتصال آمن ولا أحد يعترضه.</string>
+    <string name="no_peers">لا توجد أجهزة متصلة.</string>
+
+    <string name="voice_message">رسالة صوتية</string>
+    <string name="recording_hint">جارٍ التسجيل… اضغط الميكروفون للإرسال</string>
+    <string name="record_failed">فشل التسجيل.</string>
+    <string name="mic_permission_needed">إذن الميكروفون مطلوب لتسجيل الرسائل الصوتية.</string>
+
+    <string name="setting_autodelete">حذف الرسائل تلقائياً</string>
+    <string name="ad_off">إيقاف</string>
+    <string name="ad_minute">بعد دقيقة</string>
+    <string name="msg_copy">نسخ</string>
+    <string name="msg_open">فتح</string>
+    <string name="msg_forward">إعادة توجيه</string>
+    <string name="msg_forwarded">تمت إعادة التوجيه.</string>
+    <string name="msg_delete_me">حذف عندي فقط</string>
+    <string name="msg_delete_all">حذف عند الجميع</string>
+    <string name="msg_deleted">تم حذف الرسالة.</string>
+    <string name="copied">تم النسخ.</string>
+    <string name="ad_hour">بعد ساعة</string>
+    <string name="ad_day">بعد يوم</string>
+    <string name="ad_week">بعد أسبوع</string>
+
+    <string name="chats_title">المحادثات</string>
+    <string name="empty_chats">لا توجد محادثات محفوظة بعد.</string>
+    <string name="room_title">غرفة جماعية</string>
+    <string name="readonly_hint">سجل فقط — غير متصل</string>
+    <string name="archive_subtitle">سجل محفوظ</string>
+    <string name="delete">حذف</string>
+    <string name="delete_conv_confirm">حذف سجل هذه المحادثة؟</string>
+    <string name="setting_history">سجل المحادثات</string>
+    <string name="save_history">حفظ سجل المحادثات (مشفّر)</string>
+    <string name="clear_history">مسح كل السجل</string>
+    <string name="clear_history_confirm">حذف جميع المحادثات المحفوظة؟ لا يمكن التراجع.</string>
+    <string name="history_cleared">تم مسح السجل.</string>
+
+    <string name="action_settings">الإعدادات</string>
+    <string name="setting_name">الاسم الظاهر</string>
+    <string name="setting_language">اللغة</string>
+    <string name="setting_theme">المظهر</string>
+    <string name="lang_arabic">العربية</string>
+    <string name="lang_english">English</string>
+    <string name="lang_system">لغة النظام</string>
+    <string name="theme_light">فاتح</string>
+    <string name="theme_dark">داكن</string>
+    <string name="theme_system">حسب النظام</string>
+    <string name="save">حفظ</string>
+
+    <string name="action_about">حول التطبيق</string>
+    <string name="about_title">حول التطبيق</string>
+    <string name="about_message">محادثة آمنة v1.0\n\nمحادثة مشفّرة من طرف إلى طرف عبر البلوتوث — بدون إنترنت وبدون خوادم.\n\nالتشفير: تبادل مفاتيح ECDH (P-256) + خوارزمية AES-256-GCM مع تدوير مفتاح لكل رسالة (سرية أمامية).\n\nتطوير:\nد. محمد توفيق\nDr. Mohammed Tawfik\nkmkhol01@gmail.com</string>
+</resources>
