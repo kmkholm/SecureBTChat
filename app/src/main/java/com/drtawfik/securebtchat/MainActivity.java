@@ -53,6 +53,11 @@ public class MainActivity extends AppCompatActivity implements BluetoothChatServ
     private final ActivityResultLauncher<Intent> enableBtLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), r -> refreshDevices());
 
+    private final ActivityResultLauncher<com.journeyapps.barcodescanner.ScanOptions> qrScanLauncher =
+            registerForActivityResult(new com.journeyapps.barcodescanner.ScanContract(), result -> {
+                if (result.getContents() != null) handleScannedQr(result.getContents());
+            });
+
     private final ActivityResultLauncher<Intent> discoverableLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), r -> {
                 BluetoothChatService.get().startHost(btAdapter);
@@ -86,6 +91,10 @@ public class MainActivity extends AppCompatActivity implements BluetoothChatServ
         Button btnChats = findViewById(R.id.btnChats);
         btnChats.setOnClickListener(v ->
                 startActivity(new Intent(this, ConversationListActivity.class)));
+        Button btnWifiHost = findViewById(R.id.btnWifiHost);
+        Button btnWifiJoin = findViewById(R.id.btnWifiJoin);
+        btnWifiHost.setOnClickListener(v -> startWifiHosting());
+        btnWifiJoin.setOnClickListener(v -> joinWifi());
         RecyclerView list = findViewById(R.id.listDevices);
 
         deviceAdapter = new DeviceAdapter(this::onDeviceClicked);
@@ -201,6 +210,142 @@ public class MainActivity extends AppCompatActivity implements BluetoothChatServ
         startActivity(new Intent(this, ChatActivity.class));
     }
 
+    // ---- Wi-Fi / hotspot ----
+
+    private void startWifiHosting() {
+        String ip = com.drtawfik.securebtchat.net.WifiTransport.localIpv4();
+        String msg = getString(R.string.wifi_host_explain,
+                ip != null ? ip : getString(R.string.wifi_no_ip));
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.wifi_host)
+                .setMessage(msg)
+                .setNeutralButton(R.string.wifi_hotspot, (d, w) -> createHotspotThenHost())
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.wifi_start, (d, w) -> beginWifiHost())
+                .show();
+    }
+
+    private void beginWifiHost() {
+        BluetoothChatService.get().startWifiHost();
+        showHostQr();
+    }
+
+    private void showHostQr() {
+        String ip = com.drtawfik.securebtchat.net.WifiTransport.localIpv4();
+        if (ip == null) {
+            openChat();
+            return;
+        }
+        String payload = QrUtil.buildWifiPayload(ip, BluetoothChatService.WIFI_PORT,
+                BluetoothChatService.get().getMyName());
+        View v = LayoutInflater.from(this).inflate(R.layout.dialog_qr, null);
+        android.widget.ImageView img = v.findViewById(R.id.imgQr);
+        TextView info = v.findViewById(R.id.txtQrInfo);
+        android.graphics.Bitmap bmp = QrUtil.generate(payload, 600);
+        if (bmp != null) img.setImageBitmap(bmp);
+        info.setText(getString(R.string.qr_host_info, ip));
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.qr_host_title)
+                .setView(v)
+                .setCancelable(false)
+                .setPositiveButton(R.string.wifi_open_chat, (d, w) -> openChat())
+                .show();
+    }
+
+    private void createHotspotThenHost() {
+        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this,
+                    new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, 42);
+            Toast.makeText(this, R.string.wifi_need_location, Toast.LENGTH_LONG).show();
+            return;
+        }
+        Toast.makeText(this, R.string.wifi_hotspot_starting, Toast.LENGTH_SHORT).show();
+        BluetoothChatService.get().wifi().startHotspot(new com.drtawfik.securebtchat.net.WifiTransport.Hotspot() {
+            @Override
+            public void onStarted(String ssid, String password) {
+                runOnUiThread(() -> new MaterialAlertDialogBuilder(MainActivity.this)
+                        .setTitle(R.string.wifi_hotspot_ready)
+                        .setMessage(getString(R.string.wifi_hotspot_info, ssid, password))
+                        .setCancelable(false)
+                        .setPositiveButton(R.string.wifi_start, (d, w) -> beginWifiHost())
+                        .show());
+            }
+
+            @Override
+            public void onStopped() {
+            }
+
+            @Override
+            public void onError(String m) {
+                runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                        getString(R.string.wifi_hotspot_failed, m), Toast.LENGTH_LONG).show());
+            }
+        });
+    }
+
+    private void joinWifi() {
+        String[] options = {
+                getString(R.string.qr_scan),
+                getString(R.string.wifi_search),
+                getString(R.string.wifi_enter_ip)
+        };
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.wifi_join)
+                .setItems(options, (d, which) -> {
+                    if (which == 0) {
+                        scanQr();
+                    } else if (which == 1) {
+                        chatOpened = false;
+                        BluetoothChatService.get().connectWifiAuto();
+                        openChat();
+                    } else {
+                        promptWifiIp();
+                    }
+                })
+                .show();
+    }
+
+    private void scanQr() {
+        com.journeyapps.barcodescanner.ScanOptions options =
+                new com.journeyapps.barcodescanner.ScanOptions();
+        options.setDesiredBarcodeFormats(com.journeyapps.barcodescanner.ScanOptions.QR_CODE);
+        options.setPrompt(getString(R.string.qr_scan_prompt));
+        options.setBeepEnabled(false);
+        options.setOrientationLocked(false);
+        qrScanLauncher.launch(options);
+    }
+
+    private void handleScannedQr(String contents) {
+        QrUtil.WifiTarget t = QrUtil.parseWifiPayload(contents);
+        if (t == null) {
+            Toast.makeText(this, R.string.qr_invalid, Toast.LENGTH_LONG).show();
+            return;
+        }
+        chatOpened = false;
+        BluetoothChatService.get().connectWifi(t.host, t.port, t.name != null ? t.name : t.host);
+        openChat();
+    }
+
+    private void promptWifiIp() {
+        final EditText input = new EditText(this);
+        input.setHint("192.168.x.x");
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.wifi_enter_ip)
+                .setView(input)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.wifi_connect, (d, w) -> {
+                    String ip = input.getText().toString().trim();
+                    if (!ip.isEmpty()) {
+                        chatOpened = false;
+                        BluetoothChatService.get().connectWifi(ip, BluetoothChatService.WIFI_PORT, ip);
+                        openChat();
+                    }
+                })
+                .show();
+    }
+
     // ---- service listener ----
 
     @Override
@@ -218,6 +363,9 @@ public class MainActivity extends AppCompatActivity implements BluetoothChatServ
     @Override
     protected void onResume() {
         super.onResume();
+        if (LockManager.needsUnlock(this)) {
+            startActivity(new Intent(this, LockActivity.class));
+        }
         BluetoothChatService.get().setListener(this);
         chatOpened = false;
         App.purgeExpired(this);
@@ -263,10 +411,17 @@ public class MainActivity extends AppCompatActivity implements BluetoothChatServ
         android.widget.CheckBox checkHistory = v.findViewById(R.id.checkHistory);
         RadioGroup groupAutoDelete = v.findViewById(R.id.groupAutoDelete);
         TextView btnClearHistory = v.findViewById(R.id.btnClearHistory);
+        TextView btnAppLock = v.findViewById(R.id.btnAppLock);
 
         SharedPreferences sp = getSharedPreferences(App.PREFS, MODE_PRIVATE);
         editName.setText(BluetoothChatService.get().getMyName());
         checkHistory.setChecked(sp.getBoolean(App.KEY_SAVE_HISTORY, true));
+
+        btnAppLock.setText(LockManager.isAppLockSet(this) ? R.string.app_lock_remove : R.string.app_lock_set);
+        btnAppLock.setOnClickListener(b -> {
+            if (LockManager.isAppLockSet(this)) confirmRemoveAppLock(btnAppLock);
+            else promptSetAppLock(btnAppLock);
+        });
 
         String ad = sp.getString(App.KEY_AUTODELETE, "off");
         if ("1m".equals(ad)) groupAutoDelete.check(R.id.adMinute);
@@ -328,6 +483,50 @@ public class MainActivity extends AppCompatActivity implements BluetoothChatServ
                         AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("en"));
                     } else {
                         AppCompatDelegate.setApplicationLocales(LocaleListCompat.getEmptyLocaleList());
+                    }
+                })
+                .show();
+    }
+
+    private void promptSetAppLock(TextView label) {
+        final EditText input = new EditText(this);
+        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        input.setHint(R.string.lock_hint);
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.app_lock_set)
+                .setMessage(R.string.app_lock_explain)
+                .setView(input)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.save, (d, w) -> {
+                    String pin = input.getText().toString().trim();
+                    if (pin.length() >= 4) {
+                        LockManager.setAppLock(this, pin);
+                        label.setText(R.string.app_lock_remove);
+                        Toast.makeText(this, R.string.app_lock_on, Toast.LENGTH_SHORT).show();
+                    } else {
+                        Toast.makeText(this, R.string.app_lock_too_short, Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .show();
+    }
+
+    private void confirmRemoveAppLock(TextView label) {
+        final EditText input = new EditText(this);
+        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        input.setHint(R.string.lock_hint);
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.app_lock_remove)
+                .setView(input)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.app_lock_remove, (d, w) -> {
+                    if (LockManager.checkAppLock(this, input.getText().toString())) {
+                        LockManager.clearAppLock(this);
+                        label.setText(R.string.app_lock_set);
+                        Toast.makeText(this, R.string.app_lock_off, Toast.LENGTH_SHORT).show();
+                    } else {
+                        Toast.makeText(this, R.string.lock_wrong, Toast.LENGTH_SHORT).show();
                     }
                 })
                 .show();

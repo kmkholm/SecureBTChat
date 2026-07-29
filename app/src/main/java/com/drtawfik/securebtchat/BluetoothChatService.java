@@ -9,11 +9,19 @@ import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 
+import com.drtawfik.securebtchat.net.BtLink;
+import com.drtawfik.securebtchat.net.Link;
+import com.drtawfik.securebtchat.net.TcpLink;
+import com.drtawfik.securebtchat.net.WifiTransport;
+
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.util.ArrayList;
@@ -22,21 +30,25 @@ import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * Singleton managing all Bluetooth Classic (RFCOMM) links.
+ * Singleton managing all peer links, over either transport:
+ *   - Bluetooth Classic (RFCOMM), or
+ *   - TCP over Wi-Fi / local hotspot.
+ *
+ * The same end-to-end encryption, framing, chat features, and voice calls run
+ * over both — the transport only differs in how the {@link Link} is created.
  *
  * Host mode: accepts multiple clients (star topology) and relays messages
  * between them, re-encrypting per link. Client mode: one link to the host.
- * Every link gets its own {@link CryptoSession}; plaintext never touches
- * the radio.
  *
  * Wire format per frame: type(1) | length(4) | payload(length)
- * TEXT plaintext:  sender \0 text                     (UTF-8)
- * FILE plaintext:  sender \0 fileName \0 mime \0 rawFileBytes
+ * TEXT plaintext:  sender \0 originId \0 text
+ * FILE plaintext:  sender \0 fileName \0 mime \0 originId \0 rawBytes
  */
 @SuppressLint("MissingPermission")
 public class BluetoothChatService {
 
     private static final UUID SERVICE_UUID = UUID.fromString("7f4e5d3a-9b2c-4c81-a5e7-2d1f0c9b8a76");
+    public static final int WIFI_PORT = 8899;
     public static final int MAX_FILE_BYTES = 10 * 1024 * 1024;
     private static final int MAX_FRAME = MAX_FILE_BYTES + 4096;
     private static final char SEP = '\0';
@@ -46,6 +58,17 @@ public class BluetoothChatService {
     private static final byte TYPE_HELLO = 3;
     private static final byte TYPE_FILE = 4;
     private static final byte TYPE_DELETE = 5;
+    private static final byte TYPE_CALL_OFFER = 6;
+    private static final byte TYPE_CALL_ANSWER = 7;
+    private static final byte TYPE_CALL_END = 8;
+    private static final byte TYPE_AUDIO = 9;
+    private static final byte TYPE_ACK = 10; // read receipts: originId \0 state (1=delivered,2=read)
+
+    // Call states
+    public static final int CALL_IDLE = 0;
+    public static final int CALL_OUTGOING = 1;
+    public static final int CALL_INCOMING = 2;
+    public static final int CALL_ACTIVE = 3;
 
     private static BluetoothChatService instance;
 
@@ -63,18 +86,24 @@ public class BluetoothChatService {
         }
     }
 
+    public interface CallListener {
+        void onCallStateChanged(int state, String peerName);
+    }
+
     public class Peer {
         public volatile String name = "?";
-        final BluetoothSocket socket;
+        final Link link;
         final DataInputStream in;
         final DataOutputStream out;
         final CryptoSession crypto;
         public volatile boolean ready = false;
+        // originIds received from this peer that still owe a "read" receipt.
+        final java.util.Set<Long> pendingRead = new java.util.concurrent.ConcurrentSkipListSet<>();
 
-        Peer(BluetoothSocket socket) throws IOException, GeneralSecurityException {
-            this.socket = socket;
-            this.in = new DataInputStream(socket.getInputStream());
-            this.out = new DataOutputStream(socket.getOutputStream());
+        Peer(Link link) throws IOException, GeneralSecurityException {
+            this.link = link;
+            this.in = new DataInputStream(link.input());
+            this.out = new DataOutputStream(link.output());
             this.crypto = new CryptoSession();
         }
 
@@ -82,16 +111,35 @@ public class BluetoothChatService {
             return crypto.getSafetyCode();
         }
 
-        synchronized void sendFrame(byte type, byte[] payload) throws IOException {
+        public String address() {
+            return link.address();
+        }
+
+        /** Raw (un-encrypted) frame — only used for the public-key handshake. */
+        synchronized void sendRaw(byte type, byte[] payload) throws IOException {
             out.writeByte(type);
             out.writeInt(payload.length);
             out.write(payload);
             out.flush();
         }
 
+        /**
+         * Encrypt then send atomically. Holding the lock across encrypt+write
+         * keeps the per-message ratchet sequence in order even when text and
+         * audio are sent from different threads at the same time.
+         */
+        synchronized void sendEncrypted(byte type, byte[] plain)
+                throws IOException, GeneralSecurityException {
+            byte[] ct = crypto.encrypt(plain);
+            out.writeByte(type);
+            out.writeInt(ct.length);
+            out.write(ct);
+            out.flush();
+        }
+
         void close() {
             try {
-                socket.close();
+                link.close();
             } catch (IOException ignored) {
             }
         }
@@ -103,11 +151,21 @@ public class BluetoothChatService {
 
     private Context appContext;
     private volatile Listener listener;
+    private volatile CallListener callListener;
     private BluetoothServerSocket serverSocket;
+    private ServerSocket wifiServerSocket;
+    private WifiTransport wifi;
     private volatile boolean hosting = false;
+    private volatile boolean wifiMode = false;
     private volatile String myName = "Me";
     private volatile String activeConv = null;
     private volatile String activeTitle = null;
+    private volatile boolean chatForeground = false;
+
+    // Call state
+    private volatile int callState = CALL_IDLE;
+    private volatile Peer callPeer;
+    private VoiceEngine voice;
 
     public String getActiveConv() {
         return activeConv;
@@ -115,10 +173,19 @@ public class BluetoothChatService {
 
     public void init(Context context) {
         this.appContext = context.getApplicationContext();
+        if (wifi == null) wifi = new WifiTransport(appContext);
     }
 
     public void setListener(Listener l) {
         this.listener = l;
+    }
+
+    public void setCallListener(CallListener l) {
+        this.callListener = l;
+    }
+
+    public CallListener getCallListener() {
+        return callListener;
     }
 
     public void setMyName(String name) {
@@ -133,6 +200,10 @@ public class BluetoothChatService {
         return hosting;
     }
 
+    public WifiTransport wifi() {
+        return wifi;
+    }
+
     public List<Peer> getPeers() {
         List<Peer> ready = new ArrayList<>();
         for (Peer p : peers) if (p.ready) ready.add(p);
@@ -145,7 +216,6 @@ public class BluetoothChatService {
         }
     }
 
-    /** Remove one message from the live transcript and the stored archive. */
     public void removeMessage(ChatMessage m) {
         synchronized (history) {
             history.remove(m);
@@ -161,14 +231,12 @@ public class BluetoothChatService {
         }
     }
 
-    /** Auto-delete: drop live transcript entries older than cutoff. */
     public void purgeLive(long cutoff) {
         synchronized (history) {
             history.removeIf(x -> x.kind != ChatMessage.Kind.SYSTEM && x.ts < cutoff);
         }
     }
 
-    /** Delete my own message on this device AND on every connected device. */
     public void removeMessageEverywhere(ChatMessage m) {
         removeMessage(m);
         if (m.mine && m.originId != 0) {
@@ -184,11 +252,48 @@ public class BluetoothChatService {
         });
     }
 
-    // ---------------- Host ----------------
+    // ---------------- Read receipts ----------------
+
+    /** Called by ChatActivity so we know when to send "read" receipts. */
+    public void setChatForeground(boolean fg) {
+        chatForeground = fg;
+        if (fg) {
+            for (Peer p : peers) {
+                if (!p.ready) continue;
+                for (Long origin : p.pendingRead) {
+                    sendAck(p, origin, ChatMessage.STATUS_READ);
+                }
+                p.pendingRead.clear();
+            }
+        }
+    }
+
+    private void sendAck(Peer peer, long origin, int state) {
+        try {
+            peer.sendEncrypted(TYPE_ACK, (String.valueOf(origin) + SEP + state).getBytes(StandardCharsets.UTF_8));
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void updateMineStatus(long origin, int state) {
+        boolean changed = false;
+        synchronized (history) {
+            for (ChatMessage m : history) {
+                if (m.mine && m.originId == origin && m.status < state) {
+                    m.status = state;
+                    changed = true;
+                }
+            }
+        }
+        if (changed) notifyHistoryChanged();
+    }
+
+    // ---------------- Bluetooth host / client ----------------
 
     public synchronized void startHost(BluetoothAdapter adapter) {
         if (hosting) return;
         hosting = true;
+        wifiMode = false;
         activeConv = ChatStore.ROOM_KEY;
         activeTitle = appContext.getString(R.string.room_title);
         postSystem(appContext.getString(R.string.sys_hosting));
@@ -197,12 +302,10 @@ public class BluetoothChatService {
                 serverSocket = adapter.listenUsingRfcommWithServiceRecord("SecureBTChat", SERVICE_UUID);
                 while (hosting) {
                     BluetoothSocket socket = serverSocket.accept();
-                    new Thread(() -> handleSocket(socket)).start();
+                    new Thread(() -> handleLink(new BtLink(socket))).start();
                 }
             } catch (IOException e) {
-                if (hosting) {
-                    postSystem(appContext.getString(R.string.sys_host_stopped));
-                }
+                if (hosting) postSystem(appContext.getString(R.string.sys_host_stopped));
                 hosting = false;
             }
         }, "bt-accept");
@@ -210,18 +313,17 @@ public class BluetoothChatService {
         t.start();
     }
 
-    // ---------------- Client ----------------
-
     public void connectTo(BluetoothAdapter adapter, BluetoothDevice device) {
         activeConv = device.getAddress();
         activeTitle = safeName(device);
+        wifiMode = false;
         postSystem(appContext.getString(R.string.sys_connecting, safeName(device)));
         Thread t = new Thread(() -> {
             try {
                 adapter.cancelDiscovery();
                 BluetoothSocket socket = device.createRfcommSocketToServiceRecord(SERVICE_UUID);
                 socket.connect();
-                handleSocket(socket);
+                handleLink(new BtLink(socket));
             } catch (IOException e) {
                 postSystem(appContext.getString(R.string.sys_connect_failed, safeName(device)));
             }
@@ -239,85 +341,98 @@ public class BluetoothChatService {
         }
     }
 
+    // ---------------- Wi-Fi host / client ----------------
+
+    public synchronized void startWifiHost() {
+        if (hosting) return;
+        hosting = true;
+        wifiMode = true;
+        activeConv = ChatStore.ROOM_KEY;
+        activeTitle = appContext.getString(R.string.room_title);
+        postSystem(appContext.getString(R.string.sys_hosting));
+        Thread t = new Thread(() -> {
+            try {
+                wifiServerSocket = new ServerSocket();
+                wifiServerSocket.setReuseAddress(true);
+                wifiServerSocket.bind(new InetSocketAddress(WIFI_PORT));
+                if (wifi != null) wifi.registerService(WIFI_PORT);
+                while (hosting) {
+                    Socket socket = wifiServerSocket.accept();
+                    new Thread(() -> handleLink(new TcpLink(socket))).start();
+                }
+            } catch (IOException e) {
+                if (hosting) postSystem(appContext.getString(R.string.sys_host_stopped));
+                hosting = false;
+            }
+        }, "wifi-accept");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** Connect over Wi-Fi to an explicit host:port. */
+    public void connectWifi(String host, int port, String displayTitle) {
+        activeConv = "wifi:" + host;
+        activeTitle = displayTitle != null ? displayTitle : host;
+        wifiMode = true;
+        postSystem(appContext.getString(R.string.sys_connecting, activeTitle));
+        Thread t = new Thread(() -> {
+            try {
+                Socket socket = new Socket();
+                socket.connect(new InetSocketAddress(host, port), 8000);
+                handleLink(new TcpLink(socket));
+            } catch (IOException e) {
+                postSystem(appContext.getString(R.string.sys_connect_failed, activeTitle));
+            }
+        }, "wifi-connect");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** Auto-discover a Wi-Fi host via NSD and connect to the first one found. */
+    public void connectWifiAuto() {
+        wifiMode = true;
+        postSystem(appContext.getString(R.string.wifi_searching));
+        if (wifi == null) wifi = new WifiTransport(appContext);
+        wifi.discover(new WifiTransport.Discovery() {
+            @Override
+            public void onHostFound(String host, int port) {
+                wifi.stopDiscovery();
+                connectWifi(host, port, host);
+            }
+
+            @Override
+            public void onError(String msg) {
+                postSystem(appContext.getString(R.string.wifi_search_failed));
+            }
+        });
+    }
+
     // ---------------- Shared link handling ----------------
 
-    private void handleSocket(BluetoothSocket socket) {
+    private void handleLink(Link link) {
         Peer peer;
         try {
-            peer = new Peer(socket);
+            peer = new Peer(link);
         } catch (IOException | GeneralSecurityException e) {
             try {
-                socket.close();
+                link.close();
             } catch (IOException ignored) {
             }
             return;
         }
         peers.add(peer);
         try {
-            // 1. Exchange ephemeral public keys.
-            peer.sendFrame(TYPE_PUBKEY, peer.crypto.getPublicKeyEncoded());
+            peer.sendRaw(TYPE_PUBKEY, peer.crypto.getPublicKeyEncoded());
             Frame f = readFrame(peer.in);
             if (f.type != TYPE_PUBKEY) throw new GeneralSecurityException("expected public key first");
             peer.crypto.establish(f.payload);
 
-            // 2. Announce our display name over the encrypted channel.
-            peer.sendFrame(TYPE_HELLO, peer.crypto.encrypt(myName.getBytes(StandardCharsets.UTF_8)));
+            peer.sendEncrypted(TYPE_HELLO, myName.getBytes(StandardCharsets.UTF_8));
 
-            // 3. Read loop.
             while (true) {
                 Frame frame = readFrame(peer.in);
                 byte[] plain = peer.crypto.decrypt(frame.payload);
-                if (frame.type == TYPE_HELLO) {
-                    peer.name = new String(plain, StandardCharsets.UTF_8);
-                    peer.ready = true;
-                    if (!hosting) {
-                        activeTitle = peer.name;
-                        ChatStore.get(appContext).updateTitle(activeConv, peer.name);
-                    }
-                    postSystem(appContext.getString(R.string.sys_secure_with, peer.name, peer.getSafetyCode()));
-                    notifyPeersChanged();
-                } else if (frame.type == TYPE_MSG) {
-                    // sender \0 originId \0 text
-                    String s = new String(plain, StandardCharsets.UTF_8);
-                    int a = s.indexOf(SEP);
-                    int b = a < 0 ? -1 : s.indexOf(SEP, a + 1);
-                    if (a >= 0 && b >= 0) {
-                        String sender = s.substring(0, a);
-                        long origin = parseLongSafe(s.substring(a + 1, b));
-                        String text = s.substring(b + 1);
-                        postMessage(ChatMessage.textIncoming(
-                                sender.isEmpty() ? peer.name : sender, text, origin));
-                    } else {
-                        postMessage(ChatMessage.textIncoming(peer.name, s, 0));
-                    }
-                    if (hosting) relay(peer, TYPE_MSG, plain);
-                } else if (frame.type == TYPE_FILE) {
-                    handleIncomingFile(peer, plain);
-                    if (hosting) relay(peer, TYPE_FILE, plain);
-                } else if (frame.type == TYPE_DELETE) {
-                    // sender \0 originId
-                    String s = new String(plain, StandardCharsets.UTF_8);
-                    int a = s.indexOf(SEP);
-                    if (a >= 0) {
-                        long origin = parseLongSafe(s.substring(a + 1));
-                        if (origin != 0) {
-                            synchronized (history) {
-                                history.removeIf(x -> !x.mine && x.originId == origin);
-                            }
-                            String conv = activeConv;
-                            if (conv != null) {
-                                new Thread(() -> {
-                                    try {
-                                        ChatStore.get(appContext).deleteIncomingByOrigin(conv, origin);
-                                    } catch (Exception ignored) {
-                                    }
-                                }, "del-remote").start();
-                            }
-                            notifyHistoryChanged();
-                        }
-                    }
-                    if (hosting) relay(peer, TYPE_DELETE, plain);
-                }
+                dispatch(peer, frame.type, plain);
             }
         } catch (IOException e) {
             // normal disconnect
@@ -326,10 +441,99 @@ public class BluetoothChatService {
         } finally {
             peers.remove(peer);
             peer.close();
-            if (peer.ready) {
-                postSystem(appContext.getString(R.string.sys_disconnected, peer.name));
-            }
+            if (callPeer == peer) endCallLocal(true);
+            if (peer.ready) postSystem(appContext.getString(R.string.sys_disconnected, peer.name));
             notifyPeersChanged();
+        }
+    }
+
+    private void dispatch(Peer peer, byte type, byte[] plain) {
+        switch (type) {
+            case TYPE_HELLO: {
+                peer.name = new String(plain, StandardCharsets.UTF_8);
+                peer.ready = true;
+                if (!hosting) {
+                    activeTitle = peer.name;
+                    ChatStore.get(appContext).updateTitle(activeConv, peer.name);
+                }
+                postSystem(appContext.getString(R.string.sys_secure_with, peer.name, peer.getSafetyCode()));
+                notifyPeersChanged();
+                break;
+            }
+            case TYPE_MSG: {
+                String s = new String(plain, StandardCharsets.UTF_8);
+                int a = s.indexOf(SEP);
+                int b = a < 0 ? -1 : s.indexOf(SEP, a + 1);
+                long origin = 0;
+                if (a >= 0 && b >= 0) {
+                    String sender = s.substring(0, a);
+                    origin = parseLongSafe(s.substring(a + 1, b));
+                    String text = s.substring(b + 1);
+                    postMessage(ChatMessage.textIncoming(sender.isEmpty() ? peer.name : sender, text, origin));
+                } else {
+                    postMessage(ChatMessage.textIncoming(peer.name, s, 0));
+                }
+                if (origin != 0) {
+                    sendAck(peer, origin, ChatMessage.STATUS_DELIVERED);
+                    if (chatForeground) sendAck(peer, origin, ChatMessage.STATUS_READ);
+                    else peer.pendingRead.add(origin);
+                }
+                if (hosting) relay(peer, TYPE_MSG, plain);
+                break;
+            }
+            case TYPE_ACK: {
+                String s = new String(plain, StandardCharsets.UTF_8);
+                int a = s.indexOf(SEP);
+                if (a >= 0) {
+                    long origin = parseLongSafe(s.substring(0, a));
+                    int state = (int) parseLongSafe(s.substring(a + 1));
+                    updateMineStatus(origin, state);
+                }
+                break;
+            }
+            case TYPE_FILE: {
+                handleIncomingFile(peer, plain);
+                if (hosting) relay(peer, TYPE_FILE, plain);
+                break;
+            }
+            case TYPE_DELETE: {
+                String s = new String(plain, StandardCharsets.UTF_8);
+                int a = s.indexOf(SEP);
+                if (a >= 0) {
+                    long origin = parseLongSafe(s.substring(a + 1));
+                    if (origin != 0) {
+                        synchronized (history) {
+                            history.removeIf(x -> !x.mine && x.originId == origin);
+                        }
+                        String conv = activeConv;
+                        if (conv != null) {
+                            new Thread(() -> {
+                                try {
+                                    ChatStore.get(appContext).deleteIncomingByOrigin(conv, origin);
+                                } catch (Exception ignored) {
+                                }
+                            }, "del-remote").start();
+                        }
+                        notifyHistoryChanged();
+                    }
+                }
+                if (hosting) relay(peer, TYPE_DELETE, plain);
+                break;
+            }
+            case TYPE_CALL_OFFER:
+                onCallOffer(peer);
+                break;
+            case TYPE_CALL_ANSWER:
+                onCallAnswer(peer);
+                break;
+            case TYPE_CALL_END:
+                onCallEndRemote(peer);
+                break;
+            case TYPE_AUDIO:
+                if (callState == CALL_ACTIVE && callPeer == peer && voice != null) {
+                    voice.play(plain);
+                }
+                break;
         }
     }
 
@@ -402,7 +606,6 @@ public class BluetoothChatService {
         broadcast(TYPE_MSG, plain);
     }
 
-    /** data must already be fully read; localPath is our stored copy for display. */
     public void sendFile(String fileName, String mime, byte[] data, String localPath) {
         ChatMessage m = ChatMessage.file(myName, fileName, localPath, data.length, mime, true);
         postMessage(m);
@@ -419,35 +622,171 @@ public class BluetoothChatService {
             for (Peer p : peers) {
                 if (!p.ready) continue;
                 try {
-                    p.sendFrame(type, p.crypto.encrypt(plain));
+                    p.sendEncrypted(type, plain);
                 } catch (IOException | GeneralSecurityException e) {
                     p.close();
                 }
             }
-        }, "bt-send").start();
+        }, "send").start();
     }
 
-    /** Host: forward a client's payload to all other clients, re-encrypted per link. */
     private void relay(Peer from, byte type, byte[] plain) {
         for (Peer p : peers) {
             if (p == from || !p.ready) continue;
             try {
-                p.sendFrame(type, p.crypto.encrypt(plain));
-            } catch (IOException | GeneralSecurityException e) {
+                p.sendEncrypted(type, plain);
+            } catch (Exception e) {
                 p.close();
             }
         }
     }
 
+    // ---------------- Voice calls ----------------
+
+    public int getCallState() {
+        return callState;
+    }
+
+    public String getCallPeerName() {
+        Peer p = callPeer;
+        return p != null ? p.name : "";
+    }
+
+    /** Start an outgoing call to the first ready peer (1:1). */
+    public boolean startCall() {
+        List<Peer> ready = getPeers();
+        if (ready.isEmpty() || callState != CALL_IDLE) return false;
+        Peer p = ready.get(0);
+        callPeer = p;
+        callState = CALL_OUTGOING;
+        try {
+            p.sendEncrypted(TYPE_CALL_OFFER, new byte[]{1});
+        } catch (Exception e) {
+            callState = CALL_IDLE;
+            callPeer = null;
+            return false;
+        }
+        launchCallUi();
+        notifyCall();
+        return true;
+    }
+
+    public void answerCall() {
+        Peer p = callPeer;
+        if (p == null || callState != CALL_INCOMING) return;
+        try {
+            p.sendEncrypted(TYPE_CALL_ANSWER, new byte[]{1});
+        } catch (Exception e) {
+            endCallLocal(false);
+            return;
+        }
+        startVoice(p);
+        callState = CALL_ACTIVE;
+        notifyCall();
+    }
+
+    public void hangUp() {
+        Peer p = callPeer;
+        if (p != null && callState != CALL_IDLE) {
+            try {
+                p.sendEncrypted(TYPE_CALL_END, new byte[]{1});
+            } catch (Exception ignored) {
+            }
+        }
+        endCallLocal(false);
+    }
+
+    private void onCallOffer(Peer peer) {
+        if (callState != CALL_IDLE) {
+            try {
+                peer.sendEncrypted(TYPE_CALL_END, new byte[]{1});
+            } catch (Exception ignored) {
+            }
+            return;
+        }
+        callPeer = peer;
+        callState = CALL_INCOMING;
+        launchCallUi();
+        notifyCall();
+    }
+
+    private void launchCallUi() {
+        try {
+            android.content.Intent i = new android.content.Intent(appContext, CallActivity.class);
+            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                    | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            appContext.startActivity(i);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void onCallAnswer(Peer peer) {
+        if (callState == CALL_OUTGOING && callPeer == peer) {
+            startVoice(peer);
+            callState = CALL_ACTIVE;
+            notifyCall();
+        }
+    }
+
+    private void onCallEndRemote(Peer peer) {
+        if (callPeer == peer) endCallLocal(true);
+    }
+
+    private void endCallLocal(boolean remote) {
+        stopVoice();
+        callState = CALL_IDLE;
+        callPeer = null;
+        notifyCall();
+    }
+
+    private void startVoice(Peer peer) {
+        stopVoice();
+        voice = new VoiceEngine(bytes -> {
+            try {
+                peer.sendEncrypted(TYPE_AUDIO, bytes);
+            } catch (Exception e) {
+                hangUp();
+            }
+        });
+        voice.start();
+    }
+
+    private void stopVoice() {
+        if (voice != null) {
+            voice.stop();
+            voice = null;
+        }
+    }
+
+    private void notifyCall() {
+        final int s = callState;
+        final String n = getCallPeerName();
+        main.post(() -> {
+            CallListener l = callListener;
+            if (l != null) l.onCallStateChanged(s, n);
+        });
+    }
+
     // ---------------- Teardown ----------------
 
     public synchronized void stopAll() {
+        hangUp();
         hosting = false;
         try {
             if (serverSocket != null) serverSocket.close();
         } catch (IOException ignored) {
         }
         serverSocket = null;
+        try {
+            if (wifiServerSocket != null) wifiServerSocket.close();
+        } catch (IOException ignored) {
+        }
+        wifiServerSocket = null;
+        if (wifi != null) {
+            wifi.unregisterService();
+            wifi.stopDiscovery();
+            wifi.stopHotspot();
+        }
         for (Peer p : peers) p.close();
         peers.clear();
         synchronized (history) {

@@ -30,7 +30,7 @@ public class ConversationListActivity extends AppCompatActivity {
 
         emptyView = findViewById(R.id.emptyConvs);
         RecyclerView list = findViewById(R.id.listConvs);
-        adapter = new ConversationAdapter(this::openConversation, this::confirmDelete);
+        adapter = new ConversationAdapter(this::openConversation, this::showConvOptions);
         list.setLayoutManager(new LinearLayoutManager(this));
         list.setAdapter(adapter);
     }
@@ -42,10 +42,102 @@ public class ConversationListActivity extends AppCompatActivity {
     }
 
     private void openConversation(ChatStore.Conv conv) {
+        if (LockManager.isConvLocked(this, conv.key)) {
+            promptConvPassword(conv);
+        } else {
+            reallyOpen(conv);
+        }
+    }
+
+    private void reallyOpen(ChatStore.Conv conv) {
         Intent i = new Intent(this, ChatActivity.class);
         i.putExtra(ChatActivity.EXTRA_CONV, conv.key);
         i.putExtra(ChatActivity.EXTRA_TITLE, conv.title);
         startActivity(i);
+    }
+
+    private void promptConvPassword(ChatStore.Conv conv) {
+        final android.widget.EditText input = new android.widget.EditText(this);
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        input.setHint(R.string.conv_password_hint);
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.conv_locked_title)
+                .setView(input)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.lock_unlock, (d, w) -> {
+                    if (LockManager.checkConvLock(this, conv.key, input.getText().toString())) {
+                        reallyOpen(conv);
+                    } else {
+                        android.widget.Toast.makeText(this, R.string.lock_wrong,
+                                android.widget.Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .show();
+    }
+
+    private void showConvOptions(ChatStore.Conv conv) {
+        boolean locked = LockManager.isConvLocked(this, conv.key);
+        String[] items = {
+                getString(locked ? R.string.conv_unlock : R.string.conv_lock),
+                getString(R.string.delete)
+        };
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(conv.title)
+                .setItems(items, (d, which) -> {
+                    if (which == 0) {
+                        if (locked) confirmUnlockConv(conv);
+                        else promptSetConvPassword(conv);
+                    } else {
+                        confirmDelete(conv);
+                    }
+                })
+                .show();
+    }
+
+    private void promptSetConvPassword(ChatStore.Conv conv) {
+        final android.widget.EditText input = new android.widget.EditText(this);
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        input.setHint(R.string.conv_password_hint);
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.conv_lock)
+                .setView(input)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.save, (d, w) -> {
+                    String pw = input.getText().toString();
+                    if (pw.length() >= 4) {
+                        LockManager.setConvLock(this, conv.key, pw);
+                        android.widget.Toast.makeText(this, R.string.conv_locked_ok,
+                                android.widget.Toast.LENGTH_SHORT).show();
+                    } else {
+                        android.widget.Toast.makeText(this, R.string.app_lock_too_short,
+                                android.widget.Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .show();
+    }
+
+    private void confirmUnlockConv(ChatStore.Conv conv) {
+        final android.widget.EditText input = new android.widget.EditText(this);
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        input.setHint(R.string.conv_password_hint);
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.conv_unlock)
+                .setView(input)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.conv_unlock, (d, w) -> {
+                    if (LockManager.checkConvLock(this, conv.key, input.getText().toString())) {
+                        LockManager.clearConvLock(this, conv.key);
+                        android.widget.Toast.makeText(this, R.string.conv_unlocked_ok,
+                                android.widget.Toast.LENGTH_SHORT).show();
+                    } else {
+                        android.widget.Toast.makeText(this, R.string.lock_wrong,
+                                android.widget.Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .show();
     }
 
     private void confirmDelete(ChatStore.Conv conv) {

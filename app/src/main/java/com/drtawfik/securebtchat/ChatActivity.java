@@ -443,7 +443,10 @@ public class ChatActivity extends AppCompatActivity implements BluetoothChatServ
 
     @Override
     public boolean onOptionsItemSelected(@NonNull MenuItem item) {
-        if (item.getItemId() == R.id.action_safety) {
+        if (item.getItemId() == R.id.action_call) {
+            startVoiceCall();
+            return true;
+        } else if (item.getItemId() == R.id.action_safety) {
             showSafetyCodes();
             return true;
         } else if (item.getItemId() == android.R.id.home) {
@@ -451,6 +454,35 @@ public class ChatActivity extends AppCompatActivity implements BluetoothChatServ
             return true;
         }
         return super.onOptionsItemSelected(item);
+    }
+
+    private final ActivityResultLauncher<String> callMicPermission =
+            registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
+                if (granted) doStartCall();
+                else Toast.makeText(this, R.string.mic_permission_needed, Toast.LENGTH_LONG).show();
+            });
+
+    private void startVoiceCall() {
+        if (archiveConv != null) {
+            Toast.makeText(this, R.string.readonly_hint, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (BluetoothChatService.get().getPeers().isEmpty()) {
+            Toast.makeText(this, R.string.no_peers, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+            callMicPermission.launch(Manifest.permission.RECORD_AUDIO);
+            return;
+        }
+        doStartCall();
+    }
+
+    private void doStartCall() {
+        if (!BluetoothChatService.get().startCall()) {
+            Toast.makeText(this, R.string.call_failed, Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void showSafetyCodes() {
@@ -477,8 +509,17 @@ public class ChatActivity extends AppCompatActivity implements BluetoothChatServ
             ab.setSubtitle(R.string.archive_subtitle);
             return;
         }
-        int n = BluetoothChatService.get().getPeers().size();
-        ab.setSubtitle(getResources().getQuantityString(R.plurals.connected_peers, n, n));
+        List<BluetoothChatService.Peer> peers = BluetoothChatService.get().getPeers();
+        if (peers.isEmpty()) {
+            ab.setSubtitle(R.string.presence_offline);
+        } else {
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < peers.size(); i++) {
+                if (i > 0) sb.append(", ");
+                sb.append(peers.get(i).name);
+            }
+            ab.setSubtitle(getString(R.string.presence_online, sb.toString()));
+        }
     }
 
     // ---- service listener ----
@@ -512,6 +553,7 @@ public class ChatActivity extends AppCompatActivity implements BluetoothChatServ
         }
         if (adapter.getItemCount() > 0) list.scrollToPosition(adapter.getItemCount() - 1);
         refreshSubtitle();
+        if (archiveConv == null) BluetoothChatService.get().setChatForeground(true);
         purgeHandler.removeCallbacks(purgeTick);
         purgeHandler.postDelayed(purgeTick, 5_000);
     }
@@ -519,6 +561,7 @@ public class ChatActivity extends AppCompatActivity implements BluetoothChatServ
     @Override
     protected void onStop() {
         super.onStop();
+        if (archiveConv == null) BluetoothChatService.get().setChatForeground(false);
         purgeHandler.removeCallbacks(purgeTick);
     }
 }

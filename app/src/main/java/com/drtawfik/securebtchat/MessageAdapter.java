@@ -104,6 +104,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> 
         h.text.setVisibility(View.GONE);
         h.sender.setVisibility(View.GONE);
         h.time.setVisibility(View.GONE);
+        h.status.setVisibility(View.GONE);
         h.bubble.setOnClickListener(null);
         h.bubble.setOnLongClickListener(null);
 
@@ -129,6 +130,17 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> 
             onLongClick.onClick(m);
             return true;
         });
+
+        if (m.mine) {
+            h.status.setVisibility(View.VISIBLE);
+            if (m.status >= ChatMessage.STATUS_DELIVERED) {
+                h.status.setImageResource(R.drawable.ic_check_double);
+            } else {
+                h.status.setImageResource(R.drawable.ic_check_single);
+            }
+            int tint = m.status == ChatMessage.STATUS_READ ? 0xFF2196F3 : 0xFF90A4AE;
+            h.status.setColorFilter(tint);
+        }
 
         switch (m.kind) {
             case TEXT:
@@ -203,6 +215,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> 
         final ImageView fileIcon;
         final TextView fileName;
         final TextView fileSize;
+        final ImageView status;
 
         Holder(@NonNull View itemView) {
             super(itemView);
@@ -215,6 +228,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> 
             fileIcon = itemView.findViewById(R.id.imgFileIcon);
             fileName = itemView.findViewById(R.id.txtFileName);
             fileSize = itemView.findViewById(R.id.txtFileSize);
+            status = itemView.findViewById(R.id.imgStatus);
         }
     }
 }

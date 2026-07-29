@@ -88,6 +88,69 @@
     <string name="theme_system">System default</string>
     <string name="save">Save</string>
 
+    <!-- Sections & presence -->
+    <string name="section_bluetooth">Bluetooth</string>
+    <string name="section_wifi">Wi-Fi</string>
+    <string name="presence_online">Online: %1$s</string>
+    <string name="presence_offline">Not connected</string>
+
+    <!-- QR connect -->
+    <string name="qr_code">QR code</string>
+    <string name="qr_scan">Scan QR code</string>
+    <string name="qr_scan_prompt">Point the camera at the host\'s QR code</string>
+    <string name="qr_invalid">Not a valid SecureBT QR code.</string>
+    <string name="qr_host_title">Scan to join</string>
+    <string name="qr_host_info">Ask the other device to open \"Join over Wi-Fi\" → \"Scan QR code\".\n\nYour IP: %1$s</string>
+    <string name="wifi_open_chat">Open chat</string>
+
+    <!-- Voice calls -->
+    <string name="call_start">Call</string>
+    <string name="call_peer">Contact</string>
+    <string name="call_ringing">Ringing…</string>
+    <string name="call_incoming">Incoming call…</string>
+    <string name="call_connected">Connected</string>
+    <string name="call_answer">Answer</string>
+    <string name="call_hangup">Hang up</string>
+    <string name="call_failed">Call could not start.</string>
+
+    <!-- Wi-Fi / hotspot -->
+    <string name="wifi_host">Host over Wi-Fi</string>
+    <string name="wifi_join">Join over Wi-Fi</string>
+    <string name="wifi_start">Start</string>
+    <string name="wifi_connect">Connect</string>
+    <string name="wifi_search">Search automatically</string>
+    <string name="wifi_searching">Searching for a Wi-Fi host…</string>
+    <string name="wifi_search_failed">No Wi-Fi host found. Try entering the IP.</string>
+    <string name="wifi_enter_ip">Enter host IP</string>
+    <string name="wifi_no_ip">not connected to Wi-Fi</string>
+    <string name="wifi_host_explain">Both devices must be on the same Wi-Fi (or the host\'s hotspot). Your IP: %1$s\n\nGuests tap \"Join over Wi-Fi\".</string>
+    <string name="wifi_join_explain">Make sure you are on the same Wi-Fi or hotspot as the host, then search automatically or enter the host IP.</string>
+    <string name="wifi_hotspot">Create hotspot</string>
+    <string name="wifi_hotspot_starting">Starting hotspot…</string>
+    <string name="wifi_hotspot_ready">Hotspot ready</string>
+    <string name="wifi_hotspot_info">Ask the other device to join this Wi-Fi:\n\nName: %1$s\nPassword: %2$s\n\nThen they tap \"Join over Wi-Fi\".</string>
+    <string name="wifi_hotspot_failed">Hotspot failed: %1$s</string>
+    <string name="wifi_need_location">Location permission is required to create a hotspot. Grant it and try again.</string>
+
+    <!-- Lock / passwords -->
+    <string name="lock_title">Enter passcode</string>
+    <string name="lock_hint">Passcode</string>
+    <string name="lock_wrong">Wrong passcode.</string>
+    <string name="lock_unlock">Unlock</string>
+    <string name="setting_security">Security</string>
+    <string name="app_lock_set">Set app lock</string>
+    <string name="app_lock_remove">Remove app lock</string>
+    <string name="app_lock_explain">A passcode will be required each time the app opens. At least 4 digits.</string>
+    <string name="app_lock_on">App lock enabled.</string>
+    <string name="app_lock_off">App lock removed.</string>
+    <string name="app_lock_too_short">Use at least 4 characters.</string>
+    <string name="conv_lock">Lock with password</string>
+    <string name="conv_unlock">Remove password</string>
+    <string name="conv_locked_title">Locked conversation</string>
+    <string name="conv_locked_ok">Conversation locked.</string>
+    <string name="conv_unlocked_ok">Password removed.</string>
+    <string name="conv_password_hint">Password</string>
+
     <string name="action_about">About</string>
     <string name="about_title">About</string>
     <string name="about_message">SecureBT Chat v1.0\n\nEnd-to-end encrypted chat over Bluetooth — no internet, no servers.\n\nEncryption: ECDH (P-256) key exchange + AES-256-GCM with per-message key ratcheting (forward secrecy).\n\nDeveloped by:\nDr. Mohammed Tawfik\nد. محمد توفيق\nkmkhol01@gmail.com</string>

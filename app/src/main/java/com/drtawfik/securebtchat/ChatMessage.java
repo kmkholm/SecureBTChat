@@ -18,6 +18,12 @@ public class ChatMessage {
     public final long originId;    // sender-side id, identical on every device ("delete for everyone")
     public final String time;
 
+    // Delivery status for my own messages: 0 sent, 1 delivered, 2 read.
+    public static final int STATUS_SENT = 0;
+    public static final int STATUS_DELIVERED = 1;
+    public static final int STATUS_READ = 2;
+    public volatile int status = STATUS_SENT;
+
     public ChatMessage(Kind kind, String sender, String text, String filePath,
                        long fileSize, String mime, boolean mine, long ts, long originId) {
         this.kind = kind;

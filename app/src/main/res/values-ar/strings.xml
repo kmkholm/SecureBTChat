@@ -92,6 +92,69 @@
     <string name="theme_system">حسب النظام</string>
     <string name="save">حفظ</string>
 
+    <!-- الأقسام والحضور -->
+    <string name="section_bluetooth">بلوتوث</string>
+    <string name="section_wifi">واي فاي</string>
+    <string name="presence_online">متصل: %1$s</string>
+    <string name="presence_offline">غير متصل</string>
+
+    <!-- الاتصال عبر QR -->
+    <string name="qr_code">رمز QR</string>
+    <string name="qr_scan">مسح رمز QR</string>
+    <string name="qr_scan_prompt">وجّه الكاميرا نحو رمز QR الخاص بالمضيف</string>
+    <string name="qr_invalid">رمز QR غير صالح.</string>
+    <string name="qr_host_title">امسح للانضمام</string>
+    <string name="qr_host_info">اطلب من الجهاز الآخر فتح \"انضمام عبر واي فاي\" ← \"مسح رمز QR\".\n\nعنوانك: %1$s</string>
+    <string name="wifi_open_chat">فتح المحادثة</string>
+
+    <!-- المكالمات الصوتية -->
+    <string name="call_start">اتصال</string>
+    <string name="call_peer">جهة الاتصال</string>
+    <string name="call_ringing">جارٍ الاتصال…</string>
+    <string name="call_incoming">مكالمة واردة…</string>
+    <string name="call_connected">متصل</string>
+    <string name="call_answer">رد</string>
+    <string name="call_hangup">إنهاء</string>
+    <string name="call_failed">تعذّر بدء المكالمة.</string>
+
+    <!-- واي فاي / نقطة اتصال -->
+    <string name="wifi_host">استضافة عبر واي فاي</string>
+    <string name="wifi_join">انضمام عبر واي فاي</string>
+    <string name="wifi_start">بدء</string>
+    <string name="wifi_connect">اتصال</string>
+    <string name="wifi_search">بحث تلقائي</string>
+    <string name="wifi_searching">جارٍ البحث عن مضيف واي فاي…</string>
+    <string name="wifi_search_failed">لم يُعثر على مضيف. جرّب إدخال عنوان IP.</string>
+    <string name="wifi_enter_ip">أدخل عنوان IP للمضيف</string>
+    <string name="wifi_no_ip">غير متصل بواي فاي</string>
+    <string name="wifi_host_explain">يجب أن يكون الجهازان على نفس شبكة الواي فاي (أو نقطة اتصال المضيف). عنوانك: %1$s\n\nيضغط الضيوف \"انضمام عبر واي فاي\".</string>
+    <string name="wifi_join_explain">تأكد أنك على نفس شبكة الواي فاي أو نقطة الاتصال مع المضيف، ثم ابحث تلقائياً أو أدخل عنوان المضيف.</string>
+    <string name="wifi_hotspot">إنشاء نقطة اتصال</string>
+    <string name="wifi_hotspot_starting">جارٍ تشغيل نقطة الاتصال…</string>
+    <string name="wifi_hotspot_ready">نقطة الاتصال جاهزة</string>
+    <string name="wifi_hotspot_info">اطلب من الجهاز الآخر الانضمام لهذه الشبكة:\n\nالاسم: %1$s\nكلمة المرور: %2$s\n\nثم يضغط \"انضمام عبر واي فاي\".</string>
+    <string name="wifi_hotspot_failed">فشلت نقطة الاتصال: %1$s</string>
+    <string name="wifi_need_location">إذن الموقع مطلوب لإنشاء نقطة اتصال. امنحه ثم حاول مجدداً.</string>
+
+    <!-- القفل / كلمات المرور -->
+    <string name="lock_title">أدخل رمز المرور</string>
+    <string name="lock_hint">رمز المرور</string>
+    <string name="lock_wrong">رمز غير صحيح.</string>
+    <string name="lock_unlock">فتح</string>
+    <string name="setting_security">الأمان</string>
+    <string name="app_lock_set">تعيين قفل التطبيق</string>
+    <string name="app_lock_remove">إزالة قفل التطبيق</string>
+    <string name="app_lock_explain">سيُطلب رمز مرور عند كل فتح للتطبيق. 4 أرقام على الأقل.</string>
+    <string name="app_lock_on">تم تفعيل قفل التطبيق.</string>
+    <string name="app_lock_off">تمت إزالة قفل التطبيق.</string>
+    <string name="app_lock_too_short">استخدم 4 خانات على الأقل.</string>
+    <string name="conv_lock">قفل بكلمة مرور</string>
+    <string name="conv_unlock">إزالة كلمة المرور</string>
+    <string name="conv_locked_title">محادثة مقفلة</string>
+    <string name="conv_locked_ok">تم قفل المحادثة.</string>
+    <string name="conv_unlocked_ok">تمت إزالة كلمة المرور.</string>
+    <string name="conv_password_hint">كلمة المرور</string>
+
     <string name="action_about">حول التطبيق</string>
     <string name="about_title">حول التطبيق</string>
     <string name="about_message">محادثة آمنة v1.0\n\nمحادثة مشفّرة من طرف إلى طرف عبر البلوتوث — بدون إنترنت وبدون خوادم.\n\nالتشفير: تبادل مفاتيح ECDH (P-256) + خوارزمية AES-256-GCM مع تدوير مفتاح لكل رسالة (سرية أمامية).\n\nتطوير:\nد. محمد توفيق\nDr. Mohammed Tawfik\nkmkhol01@gmail.com</string>
