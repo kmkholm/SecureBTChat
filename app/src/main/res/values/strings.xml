@@ -138,6 +138,7 @@
     <string name="lock_wrong">Wrong passcode.</string>
     <string name="lock_unlock">Unlock</string>
     <string name="setting_security">Security</string>
+    <string name="app_lock_enable">Enable app lock (PIN)</string>
     <string name="app_lock_set">Set app lock</string>
     <string name="app_lock_remove">Remove app lock</string>
     <string name="app_lock_explain">A passcode will be required each time the app opens. At least 4 digits.</string>

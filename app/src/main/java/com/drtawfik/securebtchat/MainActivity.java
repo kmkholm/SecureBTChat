@@ -411,16 +411,20 @@ public class MainActivity extends AppCompatActivity implements BluetoothChatServ
         android.widget.CheckBox checkHistory = v.findViewById(R.id.checkHistory);
         RadioGroup groupAutoDelete = v.findViewById(R.id.groupAutoDelete);
         TextView btnClearHistory = v.findViewById(R.id.btnClearHistory);
-        TextView btnAppLock = v.findViewById(R.id.btnAppLock);
+        android.widget.CheckBox checkAppLock = v.findViewById(R.id.checkAppLock);
 
         SharedPreferences sp = getSharedPreferences(App.PREFS, MODE_PRIVATE);
         editName.setText(BluetoothChatService.get().getMyName());
         checkHistory.setChecked(sp.getBoolean(App.KEY_SAVE_HISTORY, true));
 
-        btnAppLock.setText(LockManager.isAppLockSet(this) ? R.string.app_lock_remove : R.string.app_lock_set);
-        btnAppLock.setOnClickListener(b -> {
-            if (LockManager.isAppLockSet(this)) confirmRemoveAppLock(btnAppLock);
-            else promptSetAppLock(btnAppLock);
+        checkAppLock.setChecked(LockManager.isAppLockSet(this));
+        checkAppLock.setOnCheckedChangeListener((btn, isChecked) -> {
+            if (!btn.isPressed()) return; // ignore programmatic changes
+            if (isChecked) {
+                promptSetAppLock(checkAppLock);
+            } else {
+                confirmRemoveAppLock(checkAppLock);
+            }
         });
 
         String ad = sp.getString(App.KEY_AUTODELETE, "off");
@@ -488,7 +492,7 @@ public class MainActivity extends AppCompatActivity implements BluetoothChatServ
                 .show();
     }
 
-    private void promptSetAppLock(TextView label) {
+    private void promptSetAppLock(android.widget.CheckBox check) {
         final EditText input = new EditText(this);
         input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
                 | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
@@ -497,21 +501,22 @@ public class MainActivity extends AppCompatActivity implements BluetoothChatServ
                 .setTitle(R.string.app_lock_set)
                 .setMessage(R.string.app_lock_explain)
                 .setView(input)
-                .setNegativeButton(android.R.string.cancel, null)
+                .setOnCancelListener(d -> check.setChecked(false))
+                .setNegativeButton(android.R.string.cancel, (d, w) -> check.setChecked(false))
                 .setPositiveButton(R.string.save, (d, w) -> {
                     String pin = input.getText().toString().trim();
                     if (pin.length() >= 4) {
                         LockManager.setAppLock(this, pin);
-                        label.setText(R.string.app_lock_remove);
                         Toast.makeText(this, R.string.app_lock_on, Toast.LENGTH_SHORT).show();
                     } else {
+                        check.setChecked(false);
                         Toast.makeText(this, R.string.app_lock_too_short, Toast.LENGTH_SHORT).show();
                     }
                 })
                 .show();
     }
 
-    private void confirmRemoveAppLock(TextView label) {
+    private void confirmRemoveAppLock(android.widget.CheckBox check) {
         final EditText input = new EditText(this);
         input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
                 | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
@@ -519,13 +524,14 @@ public class MainActivity extends AppCompatActivity implements BluetoothChatServ
         new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.app_lock_remove)
                 .setView(input)
-                .setNegativeButton(android.R.string.cancel, null)
+                .setOnCancelListener(d -> check.setChecked(true))
+                .setNegativeButton(android.R.string.cancel, (d, w) -> check.setChecked(true))
                 .setPositiveButton(R.string.app_lock_remove, (d, w) -> {
                     if (LockManager.checkAppLock(this, input.getText().toString())) {
                         LockManager.clearAppLock(this);
-                        label.setText(R.string.app_lock_set);
                         Toast.makeText(this, R.string.app_lock_off, Toast.LENGTH_SHORT).show();
                     } else {
+                        check.setChecked(true);
                         Toast.makeText(this, R.string.lock_wrong, Toast.LENGTH_SHORT).show();
                     }
                 })

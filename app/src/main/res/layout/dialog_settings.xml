@@ -158,14 +158,10 @@
             android:text="@string/setting_security"
             android:textAppearance="?attr/textAppearanceTitleSmall" />
 
-        <TextView
-            android:id="@+id/btnAppLock"
-            android:layout_width="wrap_content"
+        <CheckBox
+            android:id="@+id/checkAppLock"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:padding="8dp"
-            android:text="@string/app_lock_set"
-            android:textColor="?attr/colorPrimary"
-            android:textStyle="bold"
-            android:background="?attr/selectableItemBackground" />
+            android:text="@string/app_lock_enable" />
     </LinearLayout>
 </ScrollView>
