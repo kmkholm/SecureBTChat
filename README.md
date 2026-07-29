@@ -28,6 +28,21 @@
 | Safety codes to detect man-in-the-middle | رموز أمان لكشف هجوم الوسيط |
 | Arabic / English, light & dark themes | عربي / إنجليزي مع مظهر فاتح وداكن |
 
+## 📸 Screenshots | لقطات الشاشة
+
+<table>
+  <tr>
+    <td align="center"><img src="screenshots/home-dark.png" width="230"><br><sub>Home — Bluetooth &amp; Wi-Fi sections (dark)</sub></td>
+    <td align="center"><img src="screenshots/home-light.png" width="230"><br><sub>Home (light)</sub></td>
+    <td align="center"><img src="screenshots/chat-connected.png" width="230"><br><sub>Encrypted session + safety code</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="screenshots/chat-read-receipts.png" width="230"><br><sub>Read receipts (blue double-tick)</sub></td>
+    <td align="center"><img src="screenshots/settings.png" width="230"><br><sub>Settings — auto-delete &amp; app lock</sub></td>
+    <td align="center"><img src="screenshots/app-lock.png" width="230"><br><sub>App lock (PIN) on launch</sub></td>
+  </tr>
+</table>
+
 ## 🛡️ Security Design | التصميم الأمني
 
 - **Key exchange:** ephemeral ECDH (P-256) per session — keys never travel over the air.
