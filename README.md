@@ -1,8 +1,10 @@
 # 🔐 SecureBT Chat — محادثة آمنة
 
-**End-to-end encrypted chat over Bluetooth. No internet. No servers. No accounts.**
+**End-to-end encrypted chat & voice calls over Bluetooth or Wi-Fi. No internet. No servers. No accounts.**
 
-**محادثة مشفّرة من طرف إلى طرف عبر البلوتوث — بدون إنترنت، بدون خوادم، بدون حسابات.**
+**محادثة ومكالمات مشفّرة من طرف إلى طرف عبر البلوتوث أو الواي فاي — بدون إنترنت، بدون خوادم، بدون حسابات.**
+
+![version](https://img.shields.io/badge/version-2.0-brightgreen) ![platform](https://img.shields.io/badge/Android-8.0%2B-3ddc84) ![license](https://img.shields.io/badge/license-All%20rights%20reserved-lightgrey)
 
 ---
 
@@ -57,14 +59,32 @@ gradlew.bat :app:assembleDebug
 
 APK output: `app/build/outputs/apk/debug/app-debug.apk`
 
-Or open the project in **Android Studio** and press Run.
+Or open the project in **Android Studio** and press Run. A ready-to-install APK is also attached to each [release](../../releases).
 
 ## 🚀 Usage | طريقة الاستخدام
 
-1. Install the app on two or more devices and pair them via Bluetooth. | ثبّت التطبيق على جهازين أو أكثر واقرنهما عبر البلوتوث.
-2. On one device tap **Host room**. | على الجهاز الأول اضغط **إنشاء غرفة**.
-3. On the others tap **Scan**, then tap the host device. | على الأجهزة الأخرى اضغط **بحث** ثم اختر جهاز المضيف.
-4. Compare the **safety code** on both screens — if identical, chat securely. | قارن **رمز الأمان** على الشاشتين — إذا تطابق فالاتصال آمن.
+The home screen groups connections into **Bluetooth** and **Wi-Fi** sections. Pick either — every feature works the same over both. | تنقسم الشاشة الرئيسية إلى قسمَي **بلوتوث** و**واي فاي**، وكل الميزات تعمل بنفس الطريقة على الاثنين.
+
+**Over Bluetooth | عبر البلوتوث**
+1. Pair the devices in Android Bluetooth settings. | اقرن الأجهزة من إعدادات بلوتوث أندرويد.
+2. Host taps **Host room**; guests tap **Scan** → the host device. | المضيف يضغط **إنشاء غرفة**، والضيوف **بحث** ← جهاز المضيف.
+
+**Over Wi-Fi / hotspot | عبر الواي فاي / نقطة الاتصال**
+1. Put both devices on the same Wi-Fi, or have the host tap **Create hotspot**. | ضع الجهازين على نفس الشبكة، أو اجعل المضيف يضغط **إنشاء نقطة اتصال**.
+2. Host taps **Host over Wi-Fi** — a **QR code** appears. | المضيف يضغط **استضافة عبر واي فاي** فيظهر **رمز QR**.
+3. Guests tap **Join over Wi-Fi** → **Scan QR code** (or search / enter IP). | الضيوف يضغطون **انضمام عبر واي فاي** ← **مسح رمز QR** (أو بحث / إدخال IP).
+
+**Then, on any connection | بعد الاتصال**
+- Compare the **safety code** on both screens — if identical, the link is authentic. | قارن **رمز الأمان** على الشاشتين، فإن تطابق فالاتصال موثوق.
+- Tap the 📞 icon to start an **encrypted voice call**; blue double-ticks mean your message was **read**. | اضغط 📞 لبدء **مكالمة صوتية مشفّرة**، والعلامتان الزرقاوان تعنيان أن رسالتك **قُرئت**.
+
+## ⚙️ Settings & security | الإعدادات والأمان
+
+Open the ⋮ menu → **Settings**: | من قائمة ⋮ ← **الإعدادات**:
+- **App lock (PIN)** — a checkbox that gates every launch; disabling it requires the PIN. | **قفل التطبيق (PIN)** — مربع اختيار يحمي كل فتح، وإلغاؤه يتطلب الرمز.
+- **Auto-delete messages** — off / 1 minute / 1 hour / 1 day / 1 week. | **حذف تلقائي للرسائل**.
+- Display name, language (Arabic/English), theme, and encrypted chat history. | الاسم الظاهر واللغة والمظهر وسجل المحادثات المشفّر.
+- Long-press a saved chat to **lock it with its own password** or delete it. | اضغط مطولاً على محادثة محفوظة **لقفلها بكلمة مرور خاصة** أو حذفها.
 
 ## 👨‍💻 Author | المطوّر
 
