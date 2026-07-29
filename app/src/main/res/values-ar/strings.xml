@@ -143,6 +143,11 @@
     <string name="lock_unlock">فتح</string>
     <string name="setting_security">الأمان</string>
     <string name="app_lock_enable">تفعيل قفل التطبيق (رمز مرور)</string>
+    <string name="app_lock_change">تغيير الرمز</string>
+    <string name="app_lock_changed">تم تغيير الرمز.</string>
+    <string name="app_lock_current_pin">الرمز الحالي</string>
+    <string name="app_lock_new_pin">الرمز الجديد (4 أرقام على الأقل)</string>
+    <string name="app_lock_confirm_current">أدخل رمزك الحالي لإيقاف القفل.</string>
     <string name="app_lock_set">تعيين قفل التطبيق</string>
     <string name="app_lock_remove">إزالة قفل التطبيق</string>
     <string name="app_lock_explain">سيُطلب رمز مرور عند كل فتح للتطبيق. 4 أرقام على الأقل.</string>

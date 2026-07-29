@@ -139,6 +139,11 @@
     <string name="lock_unlock">Unlock</string>
     <string name="setting_security">Security</string>
     <string name="app_lock_enable">Enable app lock (PIN)</string>
+    <string name="app_lock_change">Change PIN</string>
+    <string name="app_lock_changed">PIN changed.</string>
+    <string name="app_lock_current_pin">Current PIN</string>
+    <string name="app_lock_new_pin">New PIN (min 4 digits)</string>
+    <string name="app_lock_confirm_current">Enter your current PIN to turn off the lock.</string>
     <string name="app_lock_set">Set app lock</string>
     <string name="app_lock_remove">Remove app lock</string>
     <string name="app_lock_explain">A passcode will be required each time the app opens. At least 4 digits.</string>

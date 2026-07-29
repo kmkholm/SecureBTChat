@@ -412,20 +412,24 @@ public class MainActivity extends AppCompatActivity implements BluetoothChatServ
         RadioGroup groupAutoDelete = v.findViewById(R.id.groupAutoDelete);
         TextView btnClearHistory = v.findViewById(R.id.btnClearHistory);
         android.widget.CheckBox checkAppLock = v.findViewById(R.id.checkAppLock);
+        TextView btnChangePin = v.findViewById(R.id.btnChangePin);
 
         SharedPreferences sp = getSharedPreferences(App.PREFS, MODE_PRIVATE);
         editName.setText(BluetoothChatService.get().getMyName());
         checkHistory.setChecked(sp.getBoolean(App.KEY_SAVE_HISTORY, true));
 
+        // Reflect current state. Use setOnClickListener (fires only on real taps,
+        // never on programmatic setChecked) so the toggle is always reliable.
         checkAppLock.setChecked(LockManager.isAppLockSet(this));
-        checkAppLock.setOnCheckedChangeListener((btn, isChecked) -> {
-            if (!btn.isPressed()) return; // ignore programmatic changes
-            if (isChecked) {
-                promptSetAppLock(checkAppLock);
+        btnChangePin.setVisibility(LockManager.isAppLockSet(this) ? View.VISIBLE : View.GONE);
+        checkAppLock.setOnClickListener(b -> {
+            if (checkAppLock.isChecked()) {
+                promptSetAppLock(checkAppLock, btnChangePin);
             } else {
-                confirmRemoveAppLock(checkAppLock);
+                confirmRemoveAppLock(checkAppLock, btnChangePin);
             }
         });
+        btnChangePin.setOnClickListener(b -> promptChangePin());
 
         String ad = sp.getString(App.KEY_AUTODELETE, "off");
         if ("1m".equals(ad)) groupAutoDelete.check(R.id.adMinute);
@@ -492,21 +496,28 @@ public class MainActivity extends AppCompatActivity implements BluetoothChatServ
                 .show();
     }
 
-    private void promptSetAppLock(android.widget.CheckBox check) {
-        final EditText input = new EditText(this);
+    private EditText pinField() {
+        EditText input = new EditText(this);
         input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
                 | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         input.setHint(R.string.lock_hint);
+        return input;
+    }
+
+    private void promptSetAppLock(android.widget.CheckBox check, View changeBtn) {
+        final EditText input = pinField();
         new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.app_lock_set)
                 .setMessage(R.string.app_lock_explain)
                 .setView(input)
-                .setOnCancelListener(d -> check.setChecked(false))
+                .setCancelable(false)
                 .setNegativeButton(android.R.string.cancel, (d, w) -> check.setChecked(false))
                 .setPositiveButton(R.string.save, (d, w) -> {
                     String pin = input.getText().toString().trim();
                     if (pin.length() >= 4) {
                         LockManager.setAppLock(this, pin);
+                        check.setChecked(true);
+                        changeBtn.setVisibility(View.VISIBLE);
                         Toast.makeText(this, R.string.app_lock_on, Toast.LENGTH_SHORT).show();
                     } else {
                         check.setChecked(false);
@@ -516,23 +527,47 @@ public class MainActivity extends AppCompatActivity implements BluetoothChatServ
                 .show();
     }
 
-    private void confirmRemoveAppLock(android.widget.CheckBox check) {
-        final EditText input = new EditText(this);
-        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
-                | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-        input.setHint(R.string.lock_hint);
+    private void confirmRemoveAppLock(android.widget.CheckBox check, View changeBtn) {
+        final EditText input = pinField();
         new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.app_lock_remove)
+                .setMessage(R.string.app_lock_confirm_current)
                 .setView(input)
-                .setOnCancelListener(d -> check.setChecked(true))
+                .setCancelable(false)
                 .setNegativeButton(android.R.string.cancel, (d, w) -> check.setChecked(true))
                 .setPositiveButton(R.string.app_lock_remove, (d, w) -> {
                     if (LockManager.checkAppLock(this, input.getText().toString())) {
                         LockManager.clearAppLock(this);
+                        check.setChecked(false);
+                        changeBtn.setVisibility(View.GONE);
                         Toast.makeText(this, R.string.app_lock_off, Toast.LENGTH_SHORT).show();
                     } else {
                         check.setChecked(true);
                         Toast.makeText(this, R.string.lock_wrong, Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .show();
+    }
+
+    private void promptChangePin() {
+        View v = LayoutInflater.from(this).inflate(R.layout.dialog_change_pin, null);
+        EditText current = v.findViewById(R.id.editCurrentPin);
+        EditText next = v.findViewById(R.id.editNewPin);
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.app_lock_change)
+                .setView(v)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.save, (d, w) -> {
+                    if (!LockManager.checkAppLock(this, current.getText().toString())) {
+                        Toast.makeText(this, R.string.lock_wrong, Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    String pin = next.getText().toString().trim();
+                    if (pin.length() >= 4) {
+                        LockManager.setAppLock(this, pin);
+                        Toast.makeText(this, R.string.app_lock_changed, Toast.LENGTH_SHORT).show();
+                    } else {
+                        Toast.makeText(this, R.string.app_lock_too_short, Toast.LENGTH_SHORT).show();
                     }
                 })
                 .show();
