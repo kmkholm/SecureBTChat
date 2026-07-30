@@ -327,8 +327,12 @@ public class ChatActivity extends AppCompatActivity implements BluetoothChatServ
             actions.add(() -> onMessageClicked(m));
         }
 
-        labels.add(getString(R.string.msg_forward));
-        actions.add(() -> forwardMessage(m));
+        // Forwarding only makes sense in a group room (2+ people). In a 1:1
+        // chat it would just echo the message back to the same person, so hide it.
+        if (archiveConv == null && BluetoothChatService.get().getPeers().size() >= 2) {
+            labels.add(getString(R.string.msg_forward));
+            actions.add(() -> forwardMessage(m));
+        }
 
         labels.add(getString(R.string.msg_delete_me));
         actions.add(() -> deleteMessage(m));

@@ -99,6 +99,11 @@ public class BluetoothChatService {
         public volatile boolean ready = false;
         // originIds received from this peer that still owe a "read" receipt.
         final java.util.Set<Long> pendingRead = new java.util.concurrent.ConcurrentSkipListSet<>();
+        // All outbound frames for this peer go through ONE thread, so the
+        // encryption sequence number is always assigned in send order — no
+        // matter how many threads (text, audio, acks, calls) send at once.
+        private final java.util.concurrent.ExecutorService sendExec =
+                java.util.concurrent.Executors.newSingleThreadExecutor();
 
         Peer(Link link) throws IOException, GeneralSecurityException {
             this.link = link;
@@ -123,11 +128,7 @@ public class BluetoothChatService {
             out.flush();
         }
 
-        /**
-         * Encrypt then send atomically. Holding the lock across encrypt+write
-         * keeps the per-message ratchet sequence in order even when text and
-         * audio are sent from different threads at the same time.
-         */
+        /** Encrypt then send atomically (used synchronously during handshake). */
         synchronized void sendEncrypted(byte type, byte[] plain)
                 throws IOException, GeneralSecurityException {
             byte[] ct = crypto.encrypt(plain);
@@ -137,7 +138,27 @@ public class BluetoothChatService {
             out.flush();
         }
 
+        /**
+         * Queue an encrypted frame on the peer's single send thread. This is
+         * the normal path once the session is established: it guarantees the
+         * sequence numbers go out strictly in submission order.
+         */
+        void enqueue(byte type, byte[] plain) {
+            try {
+                sendExec.execute(() -> {
+                    try {
+                        sendEncrypted(type, plain);
+                    } catch (Exception e) {
+                        close();
+                    }
+                });
+            } catch (java.util.concurrent.RejectedExecutionException ignored) {
+                // executor shut down — peer is closing
+            }
+        }
+
         void close() {
+            sendExec.shutdownNow();
             try {
                 link.close();
             } catch (IOException ignored) {
@@ -269,10 +290,7 @@ public class BluetoothChatService {
     }
 
     private void sendAck(Peer peer, long origin, int state) {
-        try {
-            peer.sendEncrypted(TYPE_ACK, (String.valueOf(origin) + SEP + state).getBytes(StandardCharsets.UTF_8));
-        } catch (Exception ignored) {
-        }
+        peer.enqueue(TYPE_ACK, (String.valueOf(origin) + SEP + state).getBytes(StandardCharsets.UTF_8));
     }
 
     private void updateMineStatus(long origin, int state) {
@@ -314,6 +332,7 @@ public class BluetoothChatService {
     }
 
     public void connectTo(BluetoothAdapter adapter, BluetoothDevice device) {
+        closeClientLinks();
         activeConv = device.getAddress();
         activeTitle = safeName(device);
         wifiMode = false;
@@ -371,6 +390,7 @@ public class BluetoothChatService {
 
     /** Connect over Wi-Fi to an explicit host:port. */
     public void connectWifi(String host, int port, String displayTitle) {
+        closeClientLinks();
         activeConv = "wifi:" + host;
         activeTitle = displayTitle != null ? displayTitle : host;
         wifiMode = true;
@@ -393,11 +413,16 @@ public class BluetoothChatService {
         wifiMode = true;
         postSystem(appContext.getString(R.string.wifi_searching));
         if (wifi == null) wifi = new WifiTransport(appContext);
+        // NSD can report the same host several times; connect only once.
+        final java.util.concurrent.atomic.AtomicBoolean connected =
+                new java.util.concurrent.atomic.AtomicBoolean(false);
         wifi.discover(new WifiTransport.Discovery() {
             @Override
             public void onHostFound(String host, int port) {
-                wifi.stopDiscovery();
-                connectWifi(host, port, host);
+                if (connected.compareAndSet(false, true)) {
+                    wifi.stopDiscovery();
+                    connectWifi(host, port, host);
+                }
             }
 
             @Override
@@ -405,6 +430,14 @@ public class BluetoothChatService {
                 postSystem(appContext.getString(R.string.wifi_search_failed));
             }
         });
+    }
+
+    /** A client keeps a single link — drop any existing ones before reconnecting. */
+    private void closeClientLinks() {
+        if (hosting) return; // hosts legitimately hold many links
+        for (Peer p : peers) p.close();
+        peers.clear();
+        notifyPeersChanged();
     }
 
     // ---------------- Shared link handling ----------------
@@ -452,6 +485,16 @@ public class BluetoothChatService {
             case TYPE_HELLO: {
                 peer.name = new String(plain, StandardCharsets.UTF_8);
                 peer.ready = true;
+                // Drop any earlier connection to the SAME endpoint. Reconnects,
+                // NSD firing several times, or navigating back and re-joining can
+                // otherwise leave two live links to one device — and the host would
+                // relay messages between them, bouncing every message forever.
+                for (Peer other : peers) {
+                    if (other != peer && other.address().equals(peer.address())) {
+                        other.close();
+                        peers.remove(other);
+                    }
+                }
                 if (!hosting) {
                     activeTitle = peer.name;
                     ChatStore.get(appContext).updateTitle(activeConv, peer.name);
@@ -618,26 +661,19 @@ public class BluetoothChatService {
     }
 
     private void broadcast(byte type, byte[] plain) {
-        new Thread(() -> {
-            for (Peer p : peers) {
-                if (!p.ready) continue;
-                try {
-                    p.sendEncrypted(type, plain);
-                } catch (IOException | GeneralSecurityException e) {
-                    p.close();
-                }
-            }
-        }, "send").start();
+        for (Peer p : peers) {
+            if (!p.ready) continue;
+            p.enqueue(type, plain);
+        }
     }
 
     private void relay(Peer from, byte type, byte[] plain) {
         for (Peer p : peers) {
+            // Never send back to the origin, and never to another link that
+            // points at the same device (safety against duplicate connections).
             if (p == from || !p.ready) continue;
-            try {
-                p.sendEncrypted(type, plain);
-            } catch (Exception e) {
-                p.close();
-            }
+            if (p.address().equals(from.address())) continue;
+            p.enqueue(type, plain);
         }
     }
 
@@ -652,6 +688,21 @@ public class BluetoothChatService {
         return p != null ? p.name : "";
     }
 
+    /** True if the current transport is Wi-Fi/TCP (for the call details line). */
+    public boolean isWifiMode() {
+        return wifiMode;
+    }
+
+    public String getCallSafetyCode() {
+        Peer p = callPeer;
+        return p != null ? p.getSafetyCode() : "";
+    }
+
+    public void setMicMuted(boolean m) {
+        VoiceEngine v = voice;
+        if (v != null) v.setMuted(m);
+    }
+
     /** Start an outgoing call to the first ready peer (1:1). */
     public boolean startCall() {
         List<Peer> ready = getPeers();
@@ -659,13 +710,7 @@ public class BluetoothChatService {
         Peer p = ready.get(0);
         callPeer = p;
         callState = CALL_OUTGOING;
-        try {
-            p.sendEncrypted(TYPE_CALL_OFFER, new byte[]{1});
-        } catch (Exception e) {
-            callState = CALL_IDLE;
-            callPeer = null;
-            return false;
-        }
+        p.enqueue(TYPE_CALL_OFFER, new byte[]{1});
         launchCallUi();
         notifyCall();
         return true;
@@ -674,12 +719,7 @@ public class BluetoothChatService {
     public void answerCall() {
         Peer p = callPeer;
         if (p == null || callState != CALL_INCOMING) return;
-        try {
-            p.sendEncrypted(TYPE_CALL_ANSWER, new byte[]{1});
-        } catch (Exception e) {
-            endCallLocal(false);
-            return;
-        }
+        p.enqueue(TYPE_CALL_ANSWER, new byte[]{1});
         startVoice(p);
         callState = CALL_ACTIVE;
         notifyCall();
@@ -688,20 +728,14 @@ public class BluetoothChatService {
     public void hangUp() {
         Peer p = callPeer;
         if (p != null && callState != CALL_IDLE) {
-            try {
-                p.sendEncrypted(TYPE_CALL_END, new byte[]{1});
-            } catch (Exception ignored) {
-            }
+            p.enqueue(TYPE_CALL_END, new byte[]{1});
         }
         endCallLocal(false);
     }
 
     private void onCallOffer(Peer peer) {
         if (callState != CALL_IDLE) {
-            try {
-                peer.sendEncrypted(TYPE_CALL_END, new byte[]{1});
-            } catch (Exception ignored) {
-            }
+            peer.enqueue(TYPE_CALL_END, new byte[]{1});
             return;
         }
         callPeer = peer;
@@ -741,13 +775,7 @@ public class BluetoothChatService {
 
     private void startVoice(Peer peer) {
         stopVoice();
-        voice = new VoiceEngine(bytes -> {
-            try {
-                peer.sendEncrypted(TYPE_AUDIO, bytes);
-            } catch (Exception e) {
-                hangUp();
-            }
-        });
+        voice = new VoiceEngine(bytes -> peer.enqueue(TYPE_AUDIO, bytes));
         voice.start();
     }
 

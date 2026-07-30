@@ -116,6 +116,10 @@
     <string name="call_answer">رد</string>
     <string name="call_hangup">إنهاء</string>
     <string name="call_failed">تعذّر بدء المكالمة.</string>
+    <string name="call_mute">كتم</string>
+    <string name="call_unmute">إلغاء الكتم</string>
+    <string name="call_speaker">مكبر الصوت</string>
+    <string name="call_details">مشفّرة من طرف إلى طرف · %1$s · %2$s</string>
 
     <!-- واي فاي / نقطة اتصال -->
     <string name="wifi_host">استضافة عبر واي فاي</string>

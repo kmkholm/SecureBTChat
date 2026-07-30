@@ -30,7 +30,12 @@ public class VoiceEngine {
     private AudioRecord record;
     private AudioTrack track;
     private volatile boolean running = false;
+    private volatile boolean muted = false;
     private Thread captureThread;
+
+    public void setMuted(boolean m) {
+        muted = m;
+    }
 
     public VoiceEngine(Sink sink) {
         this.sink = sink;
@@ -73,7 +78,7 @@ public class VoiceEngine {
             byte[] buf = new byte[FRAME_BYTES];
             while (running) {
                 int n = record.read(buf, 0, buf.length);
-                if (n > 0 && running) {
+                if (n > 0 && running && !muted) {
                     byte[] frame = n == buf.length ? buf.clone() : java.util.Arrays.copyOf(buf, n);
                     sink.onFrame(frame);
                 }

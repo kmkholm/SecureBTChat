@@ -47,10 +47,101 @@
         android:textColor="?attr/colorOnPrimaryContainer"
         android:textSize="18sp" />
 
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <ImageView
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:layout_marginEnd="6dp"
+            android:src="@drawable/ic_lock"
+            app:tint="?attr/colorOnPrimaryContainer"
+            android:contentDescription="@null" />
+
+        <TextView
+            android:id="@+id/txtCallDetails"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="?attr/colorOnPrimaryContainer"
+            android:alpha="0.75"
+            android:textSize="13sp" />
+    </LinearLayout>
+
     <View
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:layout_weight="0.6" />
+        android:layout_weight="0.5" />
+
+    <LinearLayout
+        android:id="@+id/callControls"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:layout_marginEnd="36dp">
+
+            <ImageButton
+                android:id="@+id/btnMute"
+                android:layout_width="60dp"
+                android:layout_height="60dp"
+                android:padding="16dp"
+                android:src="@drawable/ic_mic"
+                android:background="@drawable/circle_bg"
+                app:tint="?attr/colorOnPrimaryContainer"
+                android:contentDescription="@string/call_mute" />
+
+            <TextView
+                android:id="@+id/lblMute"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="@string/call_mute"
+                android:textColor="?attr/colorOnPrimaryContainer"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:gravity="center">
+
+            <ImageButton
+                android:id="@+id/btnSpeaker"
+                android:layout_width="60dp"
+                android:layout_height="60dp"
+                android:padding="16dp"
+                android:src="@drawable/ic_speaker"
+                android:background="@drawable/circle_bg"
+                app:tint="?attr/colorOnPrimaryContainer"
+                android:contentDescription="@string/call_speaker" />
+
+            <TextView
+                android:id="@+id/lblSpeaker"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="@string/call_speaker"
+                android:textColor="?attr/colorOnPrimaryContainer"
+                android:textSize="12sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <View
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_weight="0.15" />
 
     <LinearLayout
         android:layout_width="match_parent"

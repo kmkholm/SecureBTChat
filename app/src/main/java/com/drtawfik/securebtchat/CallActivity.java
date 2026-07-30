@@ -22,8 +22,12 @@ public class CallActivity extends AppCompatActivity implements BluetoothChatServ
 
     public static final String EXTRA_INCOMING = "incoming";
 
-    private TextView txtName, txtStatus, txtTimer;
-    private ImageButton btnAnswer, btnHangup;
+    private TextView txtName, txtStatus, txtTimer, txtDetails, lblMute, lblSpeaker;
+    private ImageButton btnAnswer, btnHangup, btnMute, btnSpeaker;
+    private android.view.View callControls;
+    private android.media.AudioManager audioManager;
+    private boolean muted = false;
+    private boolean speakerOn = false;
     private long callStart = 0;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Runnable ticker = new Runnable() {
@@ -48,8 +52,33 @@ public class CallActivity extends AppCompatActivity implements BluetoothChatServ
         txtName = findViewById(R.id.txtCallName);
         txtStatus = findViewById(R.id.txtCallStatus);
         txtTimer = findViewById(R.id.txtCallTimer);
+        txtDetails = findViewById(R.id.txtCallDetails);
         btnAnswer = findViewById(R.id.btnAnswer);
         btnHangup = findViewById(R.id.btnHangup);
+        btnMute = findViewById(R.id.btnMute);
+        btnSpeaker = findViewById(R.id.btnSpeaker);
+        lblMute = findViewById(R.id.lblMute);
+        lblSpeaker = findViewById(R.id.lblSpeaker);
+        callControls = findViewById(R.id.callControls);
+
+        audioManager = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+
+        String code = BluetoothChatService.get().getCallSafetyCode();
+        String transport = getString(BluetoothChatService.get().isWifiMode()
+                ? R.string.section_wifi : R.string.section_bluetooth);
+        txtDetails.setText(getString(R.string.call_details, transport, code));
+
+        btnMute.setOnClickListener(v -> {
+            muted = !muted;
+            BluetoothChatService.get().setMicMuted(muted);
+            btnMute.setImageResource(muted ? R.drawable.ic_mic_off : R.drawable.ic_mic);
+            lblMute.setText(muted ? R.string.call_unmute : R.string.call_mute);
+        });
+        btnSpeaker.setOnClickListener(v -> {
+            speakerOn = !speakerOn;
+            if (audioManager != null) audioManager.setSpeakerphoneOn(speakerOn);
+            btnSpeaker.setAlpha(speakerOn ? 1f : 0.6f);
+        });
 
         btnAnswer.setOnClickListener(v -> {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
@@ -99,6 +128,10 @@ public class CallActivity extends AppCompatActivity implements BluetoothChatServ
             case BluetoothChatService.CALL_ACTIVE:
                 txtStatus.setText(R.string.call_connected);
                 btnAnswer.setVisibility(android.view.View.GONE);
+                callControls.setVisibility(android.view.View.VISIBLE);
+                if (audioManager != null) {
+                    audioManager.setMode(android.media.AudioManager.MODE_IN_COMMUNICATION);
+                }
                 if (callStart == 0) {
                     callStart = System.currentTimeMillis();
                     ui.post(ticker);
@@ -121,6 +154,10 @@ public class CallActivity extends AppCompatActivity implements BluetoothChatServ
         super.onDestroy();
         callStart = 0;
         ui.removeCallbacks(ticker);
+        if (audioManager != null) {
+            audioManager.setSpeakerphoneOn(false);
+            audioManager.setMode(android.media.AudioManager.MODE_NORMAL);
+        }
         if (BluetoothChatService.get().getCallListener() == this) {
             BluetoothChatService.get().setCallListener(null);
         }

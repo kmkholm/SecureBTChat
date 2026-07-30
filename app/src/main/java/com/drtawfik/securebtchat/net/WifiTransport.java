@@ -205,20 +205,47 @@ public class WifiTransport {
 
     // ---------------- Utilities ----------------
 
-    /** Best-effort local IPv4 address to show for the manual-connect fallback. */
+    /**
+     * Local IPv4 address to advertise for connecting.
+     *
+     * A phone often has several interfaces at once (Wi-Fi + mobile data +
+     * hotspot). We must pick the Wi-Fi / hotspot one — advertising the
+     * cellular address (rmnet…) gives guests an unreachable IP, which is the
+     * classic "Wi-Fi won't connect" failure. So we score interfaces and
+     * prefer wlan/ap with a private (192.168/10/172) address.
+     */
     public static String localIpv4() {
+        String best = null;
+        int bestScore = Integer.MIN_VALUE;
         try {
             List<NetworkInterface> ifaces = Collections.list(NetworkInterface.getNetworkInterfaces());
             for (NetworkInterface nif : ifaces) {
                 if (!nif.isUp() || nif.isLoopback()) continue;
+                String name = nif.getName() == null ? "" : nif.getName().toLowerCase();
                 for (InetAddress addr : Collections.list(nif.getInetAddresses())) {
-                    if (addr instanceof Inet4Address && !addr.isLoopbackAddress()) {
-                        return addr.getHostAddress();
+                    if (!(addr instanceof Inet4Address) || addr.isLoopbackAddress()) continue;
+                    String ip = addr.getHostAddress();
+                    int score = 0;
+                    // Prefer Wi-Fi / hotspot interfaces.
+                    if (name.startsWith("wlan")) score += 100;
+                    else if (name.startsWith("ap") || name.contains("swlan") || name.contains("softap"))
+                        score += 90;
+                    else if (name.startsWith("eth")) score += 40;
+                    // Strongly avoid cellular data interfaces.
+                    if (name.startsWith("rmnet") || name.contains("ccmni") || name.startsWith("pdp")
+                            || name.startsWith("clat") || name.startsWith("v4-")) score -= 200;
+                    // Prefer private LAN ranges typical of Wi-Fi / hotspot.
+                    if (ip.startsWith("192.168.")) score += 30;
+                    else if (ip.startsWith("10.")) score += 15;
+                    else if (ip.startsWith("172.")) score += 15;
+                    if (score > bestScore) {
+                        bestScore = score;
+                        best = ip;
                     }
                 }
             }
         } catch (Exception ignored) {
         }
-        return null;
+        return best;
     }
 }

@@ -112,6 +112,10 @@
     <string name="call_answer">Answer</string>
     <string name="call_hangup">Hang up</string>
     <string name="call_failed">Call could not start.</string>
+    <string name="call_mute">Mute</string>
+    <string name="call_unmute">Unmute</string>
+    <string name="call_speaker">Speaker</string>
+    <string name="call_details">End-to-end encrypted · %1$s · %2$s</string>
 
     <!-- Wi-Fi / hotspot -->
     <string name="wifi_host">Host over Wi-Fi</string>
